@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>关键词话术生成器</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(145deg, #1a1a2e 0%, #16213e 50%, #0f0f23 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #e8e8f0;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 0 12px; }
+
+        /* 双列布局：左窄右宽 */
+        .main-layout {
+            display: grid; grid-template-columns: 420px 1fr; gap: 18px;
+            align-items: start;
+        }
+
+        .left-column { display: flex; flex-direction: column; gap: 14px; }
+        .right-column { display: flex; flex-direction: column; }
+        h1 {
+            text-align: center; color: #e8e8f0; margin-bottom: 20px; font-size: 26px;
+            text-shadow: 0 0 20px rgba(102,126,234,0.3);
+        }
+
+        /* ===== 卡片通用 ===== */
+        .card {
+            background: linear-gradient(145deg, #1e1e32 0%, #252540 100%); border-radius: 16px; padding: 18px 22px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05); margin-bottom: 16px;
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .card-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 12px;
+        }
+        .card-title { font-size: 15px; font-weight: 700; color: #c8c8e0; }
+
+        .hint { font-size: 12px; color: #6a6a80; line-height: 1.6; margin-bottom: 8px; }
+        .hint code { background: rgba(102,126,234,0.15); padding: 1px 6px; border-radius: 4px; font-size: 11px; color: #8888cc; }
+
+        /* ===== 输入区 ===== */
+        textarea {
+            width: 100%; height: 80px; border: 2px solid rgba(255,255,255,0.08); border-radius: 10px;
+            padding: 14px; font-size: 14px; resize: vertical;
+            transition: border-color 0.3s; font-family: 'Consolas','Monaco',monospace;
+            background: rgba(0,0,0,0.25); color: #e8e8f0;
+        }
+        textarea:focus { outline: none; border-color: #667eea; }
+        textarea::placeholder { color: #555570; }
+
+        .parsed-info {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+            margin-top: 12px;
+        }
+        .info-item {
+            background: rgba(102,126,234,0.1); border-radius: 8px; padding: 9px 14px;
+            border-left: 3px solid #667eea;
+        }
+        .info-item label { font-size: 11px; color: #6a6a80; display: block; margin-bottom: 2px; }
+        .info-item span { font-size: 15px; font-weight: 600; color: #e8e8f0; }
+
+        /* ===== 图片上传 ===== */
+        .img-upload-area {
+            position: relative; border: 2px dashed rgba(255,255,255,0.15); border-radius: 12px;
+            padding: 24px; text-align: center; cursor: pointer;
+            transition: all 0.25s; overflow: hidden; background: rgba(0,0,0,0.2);
+            margin-top: 12px;
+        }
+        .img-upload-area:hover, .img-upload-area.drag-over {
+            border-color: #667eea; background: rgba(102,126,234,0.1);
+        }
+        .img-upload-area.has-image { padding: 10px; border-style: solid; border-color: rgba(255,255,255,0.08); }
+        .upload-placeholder { color: #6a6a80; font-size: 13px; }
+        .upload-placeholder .icon { font-size: 32px; margin-bottom: 6px; display: block; }
+        .uploaded-preview {
+            max-height: 120px; object-fit: contain; border-radius: 8px;
+            cursor: pointer; transition: transform 0.2s;
+        }
+        .uploaded-preview:hover { transform: scale(1.03); }
+        .copy-img-btn {
+            position: absolute; top: 6px; right: 6px; width: 32px; height: 32px;
+            background: rgba(0,0,0,0.7); color: white; border: none;
+            border-radius: 8px; cursor: pointer; font-size: 16px;
+            opacity: 0; transition: all 0.25s; z-index: 10;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .copy-img-btn:hover { background: rgba(102,126,234,0.9); transform: scale(1.1); }
+        .img-upload-area:hover .copy-img-btn { opacity: 1; }
+
+        /* ===== 输出区 ===== */
+        .output-header-row {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 10px; flex-wrap: wrap; gap: 8px;
+        }
+        .output-title { font-size: 15px; font-weight: 700; color: #c8c8e0; }
+
+        .type-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .type-tab {
+            padding: 6px 16px; border: 2px solid rgba(255,255,255,0.12); border-radius: 20px;
+            cursor: pointer; font-size: 13px; font-weight: 600; color: #7a7a90;
+            background: transparent; transition: all 0.25s;
+        }
+        .type-tab:hover { border-color: #555570; color: #9999b0; }
+        .type-tab.active { border-color: #667eea; color: #667eea; background: rgba(102,126,234,0.15); }
+
+        .review-submenu { display: none; gap: 6px; margin-left: -4px; }
+        .review-submenu.show { display: flex; animation: fadeSlide 0.2s ease; }
+        .type-tab.sub { padding: 5px 14px; font-size: 12px; border-width: 1.5px; }
+        @keyframes fadeSlide { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }
+
+        .btn-row { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 10px; flex-wrap: wrap; }
+
+        .btn {
+            padding: 8px 18px; border: none; border-radius: 10px; cursor: pointer;
+            font-size: 13px; font-weight: 600; transition: all 0.25s;
+            display: inline-flex; align-items: center; gap: 5px;
+        }
+        .btn-primary { background: linear-gradient(135deg,#667eea,#764ba2); color: white; }
+        .btn-primary:hover { transform: scale(1.03); box-shadow: 0 4px 15px rgba(102,126,234,0.4); }
+        .btn-success { background: linear-gradient(135deg,#43a047,#2e7d32); color: white; }
+        .btn-success:hover { transform: scale(1.03); box-shadow: 0 4px 15px rgba(67,160,71,0.4); }
+        .btn-outline { background: transparent; border: 2px solid #667eea; color: #667eea; }
+        .btn-outline:hover { background: rgba(102,126,234,0.15); }
+
+        .output-text {
+            background: rgba(0,0,0,0.25); border-radius: 12px; padding: 16px; font-size: 14px;
+            line-height: 1.85; color: #d0d0e0; white-space: pre-wrap; min-height: 260px;
+            max-height: 380px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.06); word-wrap: break-word;
+        }
+        .empty-state { text-align: center; color: #555570; padding: 50px 20px; font-size: 15px; }
+
+        /* ===== 历史模块列表 ===== */
+        .history-section { margin-top: 0; }
+        .history-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 14px; margin-top: 10px;
+        }
+        .history-card {
+            background: linear-gradient(145deg, #1e1e32 0%, #252540 100%); border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 14px;
+            cursor: pointer; transition: all 0.25s; position: relative; overflow: hidden;
+        }
+        .history-card:hover { border-color: #667eea; transform: translateY(-3px); box-shadow: 0 8px 24px rgba(102,126,234,0.2), 0 4px 12px rgba(0,0,0,0.3); }
+        .history-thumb {
+            width: 100%; height: 130px; object-fit: cover; border-radius: 10px;
+            background: rgba(0,0,0,0.3); display: block; margin-bottom: 8px;
+        }
+        .history-no-img {
+            width: 100%; height: 130px; border-radius: 10px; background: rgba(0,0,0,0.25);
+            display: flex; align-items: center; justify-content: center; color: #44445a;
+            font-size: 32px; margin-bottom: 8px;
+        }
+        .history-keyword { font-size: 14px; font-weight: 700; color: #e8e8f0; margin-bottom: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .history-meta { font-size: 12px; display: flex; gap: 10px; }
+        /* 价格亮眼颜色 - 金色/荧光绿 */
+        .history-meta span:first-child { 
+            color: #ffd54f; font-weight: 600; 
+            text-shadow: 0 0 8px rgba(255,213,79,0.3);
+        }
+        /* 店铺亮眼颜色 - 青蓝色 */
+        .history-meta span:last-child { 
+            color: #4dd0e1; font-weight: 500;
+            text-shadow: 0 0 6px rgba(77,208,225,0.25);
+        }
+        /* 评论类型小标签 */
+        .type-badge {
+            display: inline-block; font-size: 10px; padding: 2px 8px;
+            border-radius: 8px; font-weight: 600; margin-left: 6px;
+            vertical-align: middle;
+        }
+        .type-badge-free { background:#e8f5e9;color:#2e7d32; }
+        .type-badge-text { background:#fff3e0;color:#ef6c00; }
+        .type-badge-photo{ background:#fce4ec;color:#c2185b; }
+        .type-badge-video{ background:#ede7f6;color:#512da8; }
+        .history-delete {
+            position: absolute; top: 8px; right: 8px; width: 28px; height: 28px;
+            background: rgba(0,0,0,0.45); color: white; border: none; border-radius: 50%;
+            font-size: 16px; cursor: pointer; opacity: 0; transition: opacity 0.2s;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .history-card:hover .history-delete { opacity: 1; }
+        .history-delete:hover { background: #e53935; transform: scale(1.1); }
+
+        .empty-history { text-align: center; color: #555570; padding: 40px 20px; font-size: 15px; }
+
+        /* 图片预览弹窗 */
+        .modal-overlay {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+            z-index: 9998; align-items: center; justify-content: center;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal-overlay img { max-width: 90vw; max-height: 90vh; border-radius: 12px; }
+        .modal-overlay .close-btn {
+            position: absolute; top: 20px; right: 30px; color: white; font-size: 36px;
+            cursor: pointer; background: none; border: none; opacity: 0.7; transition: opacity 0.2s;
+        }
+        .modal-overlay .close-btn:hover { opacity: 1; }
+
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 30px; left: 50%;
+            transform: translateX(-50%) translateY(80px); background: #333; color: white;
+            padding: 12px 28px; border-radius: 30px; font-size: 14px; opacity: 0;
+            transition: all 0.3s ease; z-index: 9999; pointer-events: none;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        /* 删除确认弹窗 */
+        .delete-confirm-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+            z-index: 9999; display: flex; align-items: center;
+            justify-content: center; animation: fadeIn 0.15s ease;
+        }
+        @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+        .delete-confirm-dialog {
+            background: linear-gradient(145deg, #1e1e32, #252540); border-radius: 16px; padding: 28px 32px;
+            text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+            min-width: 280px; border: 1px solid rgba(255,255,255,0.06);
+        }
+        .delete-confirm-dialog p {
+            font-size: 16px; color: #e8e8f0; margin-bottom: 24px; font-weight: 500;
+        }
+        .delete-confirm-btns {
+            display: flex; gap: 12px; justify-content: center;
+        }
+        .delete-confirm-btns .btn-outline {
+            background: transparent; border-color: rgba(255,255,255,0.2); color: #9999b0;
+        }
+        .delete-confirm-btns .btn { min-width: 90px; justify-content: center; }
+
+        @media (max-width: 950px) {
+            .main-layout { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 650px) {
+            .parsed-info { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+            .output-header-row { flex-direction: column; align-items: stretch; }
+            .type-tabs { justify-content: center; }
+            .btn-row { justify-content: stretch; } .btn { flex: 1; justify-content: center; }
+            .history-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+<h1>🎯 关键词话术生成器</h1>
+
+<div class="main-layout">
+    <!-- 左列：输入区 + 输出区 -->
+    <div class="left-column">
+        <!-- 输入区 -->
+        <div class="card" id="inputSection">
+            <div class="card-header"><span class="card-title">📋 粘贴产品信息</span></div>
+            <p class="hint">格式：<code>关键词 &nbsp; 店铺 &nbsp; 品牌名 &nbsp; 价格 &nbsp; 评论类型</code>（Tab分隔）</p>
+            <textarea id="inputArea" placeholder="粘贴产品信息...&#10;belt	Amazon.com	QVGFCTB	24.96	留评"></textarea>
+
+            <div class="parsed-info" id="parsedInfo" style="display:none;">
+                <div class="info-item"><label>🔑 关键词</label><span id="info-keyword">-</span></div>
+                <div class="info-item"><label>🏪 店铺</label><span id="info-store">-</span></div>
+                <div class="info-item"><label>💰 价格</label><span id="info-price">-$</span></div>
+            </div>
+
+            <!-- 图片上传 -->
+            <div class="img-upload-area" id="imgUploadArea">
+                <div id="uploadPlaceholder" class="upload-placeholder">
+                    <span class="icon">📷</span>
+                    点击或拖拽上传产品图片（可选）
+                    <div style="font-size:11px;color:#aaa;margin-top:4px;">💡 也可 Ctrl+V 粘贴图片</div>
+                </div>
+                <div id="imagePreviewWrapper" style="display:none;position:relative;">
+                    <img id="previewImg" class="uploaded-preview" alt="" onclick="event.stopPropagation()">
+                    <button class="copy-img-btn" id="copyImgBtn" onclick="copyImage(event)" title="复制图片">
+                        📋
+                    </button>
+                </div>
+            </div>
+            <input type="file" id="fileInput" accept="image/*" style="display:none;" onchange="handleFile(this.files[0])">
+            <button id="clearImgBtn" class="btn btn-outline" style="margin-top:8px;display:none;" onclick="clearImage()">✕ 清除图片</button>
+        </div>
+
+        <!-- 输出区（缩小版） -->
+        <div class="card" id="outputSection">
+            <div class="output-header-row">
+                <span class="output-title">📝 输出话术</span>
+                <div class="type-tabs">
+                    <button class="type-tab active" data-type="free" onclick="switchType('free')">免评</button>
+                    <button class="type-tab" data-type="text" onclick="switchType('text')">留评</button>
+                    <span id="reviewSubmenu" class="review-submenu">
+                        <button class="type-tab sub" data-type="photo" onclick="switchType('photo')">图片留评</button>
+                        <button class="type-tab sub" data-type="video" onclick="switchType('video')">视频留评</button>
+                    </span>
+                </div>
+            </div>
+
+            <div class="btn-row">
+                <button class="btn btn-primary" id="copyBtn" onclick="copyOutput()">📋 一键复制</button>
+                <button class="btn btn-success" id="saveBtn" onclick="saveModule()">💾 保存为模块</button>
+            </div>
+
+            <div class="output-text" id="outputText"><div class="empty-state">↑ 先粘贴产品信息，再选择评论类型</div></div>
+        </div>
+    </div>
+
+    <!-- 右列：历史模块列表（放大） -->
+    <div class="right-column">
+        <div class="card history-section" id="historySection">
+            <div class="card-header">
+                <span class="card-title">📦 已保存模块</span>
+                <span id="moduleCount" style="font-size:12px;color:#aaa;">0 个</span>
+            </div>
+            <p class="hint" style="margin-bottom:10px;">点击卡片直接复制话术</p>
+            <div class="history-grid" id="historyGrid"></div>
+        </div>
+    </div>
+</div>
+
+</div><!-- /container -->
+
+<!-- 图片预览弹窗 -->
+<div class="modal-overlay" id="imgModal" onclick="this.classList.remove('show')">
+    <button class="close-btn">&times;</button>
+    <img id="modalImg" src="" alt="" onclick="event.stopPropagation()">
+</div>
+
+<div class="toast" id="toast">✅ 已复制到剪贴板！</div>
+
+<script>
+// ========== 状态 ==========
+const inputArea = document.getElementById('inputArea');
+let currentType = 'free';
+let cachedData = null;      // { keyword, store, price, reviewType }
+let currentImageData = null;// base64 string
+
+// ========== 模板 ==========
+function generateTemplate(type, keyword, store, price) {
+    const base = `Keyword: ${keyword}
+
+Store: ${store}
+
+Price: ${price}
+
+Partnership Process:
+
+I need three screenshots, the keyword searching, the store and the total price.
+
+1. Find the product using the keywords I provide, verify the store and amount, add it to your cart, take a screenshot and tell me the payment amount, and I'll make the payment!
+
+2. After receiving my payment, you can place your order and send me a screenshot of your order number.`;
+
+    const endings = {
+        free: `3. When you receive the product, take a picture of it to confirm you receive it. Then you can own the product completely for free!`,
+        text: `3. Please leave me a writing review within 3 days of receiving the product and send me the link after the review appears. Then you can own the product completely for free!`,
+        photo: `3. Please leave me a writing review with photo within 3-5 days of receiving the product and send me the link after the review appears. Then you can own the product completely for free!`,
+        video: `3. Please submit a 5-star review with video attached within 3-5 days of receiving the product. Video reviews are required.`
+    };
+    return base + '\n\n' + (endings[type] || endings.free);
+}
+
+// ========== 解析输入 ==========
+function parseInput(text) {
+    const lines = text.trim().split('\n');
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        let parts = trimmed.split('\t');
+        if (parts.length < 3) parts = trimmed.split(/\s+/);
+        if (parts.length >= 4) {
+            const keyword = (parts[0] || '').trim();
+            const store   = (parts[1] || '').trim();
+            const price   = (parts[3] || '').trim();
+            const typeRaw = parts.length >= 5 ? (parts[4] || '').trim() : '';
+            if (!keyword || !store || !price) continue;
+
+            let reviewType = 'free';
+            if      (typeRaw.includes('免') || typeRaw.toLowerCase().includes('free'))     reviewType = 'free';
+            else if (typeRaw.includes('视频')||typeRaw.toLowerCase().includes('video'))       reviewType = 'video';
+            else if (typeRaw.includes('图片')||typeRaw.toLowerCase().includes('photo'))      reviewType = 'photo';
+            else if (typeRaw.includes('文字')||typeRaw.includes('留评')||
+                     typeRaw.includes('文') ||typeRaw.toLowerCase().includes('text'))         reviewType = 'text';
+
+            return { keyword, store, price, reviewType };
+        }
+    }
+    return null;
+}
+
+// ========== 切换类型 + 子菜单 ==========
+function switchType(type) {
+    currentType = type;
+    const subMenu = document.getElementById('reviewSubmenu');
+    document.querySelectorAll('.type-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.type === type);
+    });
+    if (type === 'text' || type === 'photo' || type === 'video') {
+        subMenu.classList.add('show');
+        document.querySelector('.type-tab[data-type="text"]').classList.add('active');
+    } else if (type === 'free') {
+        subMenu.classList.remove('show');
+    }
+    refreshOutput();
+}
+
+// ========== 刷新输出 ==========
+function refreshOutput() {
+    const el = document.getElementById('outputText');
+    if (!cachedData) { el.innerHTML = '<div class="empty-state">↑ 先粘贴产品信息，再选择评论类型</div>'; return; }
+    el.textContent = generateTemplate(currentType, cachedData.keyword, cachedData.store, cachedData.price);
+}
+
+// ========== 更新数据 ==========
+function updateData(data) {
+    cachedData = data;
+    document.getElementById('parsedInfo').style.display = 'grid';
+    document.getElementById('info-keyword').textContent = data.keyword;
+    document.getElementById('info-store').textContent   = data.store;
+    document.getElementById('info-price').textContent   = '$' + data.price;
+
+    if (data.reviewType && data.reviewType !== 'free') switchType(data.reviewType);
+    else switchType('free');
+}
+
+function resetAll() {
+    cachedData = null;
+    currentImageData = null;
+    document.getElementById('parsedInfo').style.display = 'none';
+    document.getElementById('outputText').innerHTML = '<div class="empty-state">↑ 先粘贴产品信息，再选择评论类型</div>';
+    clearImageUI();
+}
+
+// ========== 图片上传 ==========
+const imgUploadArea = document.getElementById('imgUploadArea');
+let isHoveringUpload = false;
+
+// 拖拽
+imgUploadArea.addEventListener('dragover', e => { e.preventDefault(); imgUploadArea.classList.add('drag-over'); });
+imgUploadArea.addEventListener('dragleave', () => { imgUploadArea.classList.remove('drag-over'); isHoveringUpload = false; });
+imgUploadArea.addEventListener('mouseenter', () => { isHoveringUpload = true; });
+imgUploadArea.addEventListener('drop', e => {
+    e.preventDefault(); imgUploadArea.classList.remove('drag-over');
+    isHoveringUpload = false;
+    if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]);
+});
+
+// 粘贴功能 - 全局监听
+document.addEventListener('paste', e => {
+    // 只有当鼠标悬停在上传区域时才处理
+    if (!isHoveringUpload) return;
+
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    for (const item of items) {
+        if (item.type.startsWith('image/')) {
+            e.preventDefault(); // 阻止默认粘贴行为
+            const file = item.getAsFile();
+            if (file) {
+                handleFile(file);
+                showToastMsg('✅ 图片已粘贴！');
+                break;
+            }
+        }
+    }
+});
+
+function handleFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        currentImageData = e.target.result; // base64
+        // 显示预览
+        document.getElementById('previewImg').src = currentImageData;
+        document.getElementById('imagePreviewWrapper').style.display = 'block';
+        document.getElementById('uploadPlaceholder').style.display = 'none';
+        document.getElementById('clearImgBtn').style.display = 'inline-flex';
+        imgUploadArea.classList.add('has-image');
+    };
+    reader.readAsDataURL(file);
+}
+
+function clearImage() {
+    currentImageData = null;
+    clearImageUI();
+    document.getElementById('fileInput').value = '';
+}
+function clearImageUI() {
+    document.getElementById('imagePreviewWrapper').style.display = 'none';
+    document.getElementById('previewImg').src = '';
+    document.getElementById('uploadPlaceholder').style.display = 'block';
+    document.getElementById('clearImgBtn').style.display = 'none';
+    imgUploadArea.classList.remove('has-image');
+}
+
+// 预览大图
+document.getElementById('imgUploadArea').addEventListener('click', function(e) {
+    if (currentImageData && !e.target.closest('.copy-img-btn')) {
+        document.getElementById('modalImg').src = currentImageData;
+        document.getElementById('imgModal').classList.add('show');
+    } else {
+        document.getElementById('fileInput').click();
+    }
+});
+
+// ========== 复制 ==========
+function copyOutput() {
+    if (!cachedData) return;
+    const text = generateTemplate(currentType, cachedData.keyword, cachedData.store, cachedData.price);
+    const btn = document.getElementById('copyBtn');
+
+    navigator.clipboard.writeText(text).then(() => {
+        btn.innerHTML = '✅ 已复制!'; btn.classList.replace('btn-primary','btn-success'); showToast();
+        setTimeout(() => { btn.innerHTML = '📋 一键复制'; btn.classList.replace('btn-success','btn-primary'); }, 2000);
+    }).catch(() => {
+        const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); btn.innerHTML='✅ 已复制!'; showToast(); } catch(e){ alert('复制失败'); }
+        document.body.removeChild(ta);
+        setTimeout(()=>{ btn.innerHTML='📋 一键复制'; },2000);
+    });
+}
+
+// ========== localStorage 存储 ==========
+const STORAGE_KEY = 'keyword_gen_modules';
+
+function getModules() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+    catch { return []; }
+}
+function saveModules(modules) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(modules));
+}
+
+// ========== 保存模块 ==========
+function saveModule() {
+    if (!cachedData) { showToastMsg('⚠️ 请先粘贴产品信息'); return; }
+
+    const moduleObj = {
+        id: Date.now(),
+        keyword: cachedData.keyword,
+        store: cachedData.store,
+        price: cachedData.price,
+        reviewType: currentType,  // 保存当前选中的类型
+        image: currentImageData || null,
+        createdAt: new Date().toLocaleString()
+    };
+
+    const modules = getModules();
+    modules.unshift(moduleObj);     // 最新的放前面
+    saveModules(modules);
+
+    renderHistory();
+    showToastMsg('💾 模块已保存！');
+}
+
+// ========== 加载模块 ==========
+function loadModule(id) {
+    const modules = getModules();
+    const m = modules.find(x => x.id === id);
+    if (!m) return;
+
+    // 填充数据
+    cachedData = { keyword: m.keyword, store: m.store, price: m.price, reviewType: m.reviewType || 'free' };
+    currentImageData = m.image || null;
+
+    // 更新UI
+    document.getElementById('parsedInfo').style.display = 'grid';
+    document.getElementById('info-keyword').textContent = m.keyword;
+    document.getElementById('info-store').textContent   = m.store;
+    document.getElementById('info-price').textContent   = '$' + m.price;
+
+    // 图片
+    if (m.image) {
+        document.getElementById('previewImg').src = m.image;
+        document.getElementById('imagePreviewWrapper').style.display = 'block';
+        document.getElementById('uploadPlaceholder').style.display = 'none';
+        document.getElementById('clearImgBtn').style.display = 'inline-flex';
+        imgUploadArea.classList.add('has-image');
+    } else {
+        clearImageUI();
+    }
+
+    switchType(m.reviewType || 'free'); // 切换到保存时的类型
+
+    // 滚动到输出区
+    document.getElementById('outputSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    showToastMsg('✅ 已加载模块：' + m.keyword);
+}
+
+// ========== 删除模块 ==========
+function deleteModule(id, e) {
+    e?.stopPropagation();
+    
+    // 显示自定义确认框
+    const overlay = document.createElement('div');
+    overlay.className = 'delete-confirm-overlay';
+    overlay.innerHTML = `
+        <div class="delete-confirm-dialog">
+            <p>确定删除这个模块？</p>
+            <div class="delete-confirm-btns">
+                <button class="btn btn-outline" id="cancelDelete">取消</button>
+                <button class="btn btn-primary" id="confirmDelete" style="background:linear-gradient(135deg,#e53935,#c62828)">确认删除</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+
+    // 取消
+    document.getElementById('cancelDelete').addEventListener('click', () => {
+        overlay.remove();
+    });
+    
+    // 确认删除
+    document.getElementById('confirmDelete').addEventListener('click', () => {
+        overlay.remove();
+        let modules = getModules();
+        modules = modules.filter(x => x.id !== id);
+        saveModules(modules);
+        renderHistory();
+        showToastMsg('🗑️ 已删除');
+    });
+
+    // 点击背景关闭
+    overlay.addEventListener('click', (ev) => {
+        if (ev.target === overlay) overlay.remove();
+    });
+}
+
+// ========== 一键复制模块话术 ==========
+function copyModule(id) {
+    console.log('copyModule called with id:', id); // 调试日志
+    const modules = getModules();
+    const m = modules.find(x => x.id === id);
+    if (!m) { console.log('未找到模块:', id); return; }
+
+    const text = generateTemplate(m.reviewType || 'free', m.keyword, m.store, m.price);
+    console.log('复制内容长度:', text.length);
+
+    navigator.clipboard.writeText(text).then(() => {
+        showToastMsg('✅ ' + m.keyword + ' — 话术已复制！');
+        // 高亮一下被点的卡片
+        const card = document.querySelector(`.history-card[onclick="copyModule(${id})"]`);
+        if (card) { card.style.borderColor = '#43a047'; card.style.boxShadow = '0 6px 20px rgba(67,160,71,0.3)';
+            setTimeout(() => { card.style.borderColor = ''; card.style.boxShadow = ''; }, 800); }
+    }).catch(err => {
+        console.error('Clipboard API 失败，使用备用方案:', err);
+        const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); showToastMsg('✅ ' + m.keyword + ' — 话术已复制！'); } catch(e2){ alert('复制失败，请手动复制'); }
+        document.body.removeChild(ta);
+    });
+}
+
+// ========== 渲染历史列表 ==========
+function renderHistory() {
+    const grid = document.getElementById('historyGrid');
+    const countEl = document.getElementById('moduleCount');
+    const modules = getModules();
+
+    countEl.textContent = modules.length + ' 个';
+
+    if (modules.length === 0) {
+        grid.innerHTML = '<div class="empty-history" style="grid-column:1/-1">还没有保存的模块<br>点击「💾 保存为模块」来保存当前话术</div>';
+        return;
+    }
+
+    grid.innerHTML = modules.map(m => {
+        const typeLabels = { free:'免评', text:'文字', photo:'图片', video:'视频' };
+        const typeLabel = typeLabels[m.reviewType] || '免评';
+        return `
+        <div class="history-card" data-module-id="${m.id}" title="点击一键复制话术">
+            ${m.image
+                ? `<img src="${m.image}" class="history-thumb" alt="">`
+                : `<div class="history-no-img">📦</div>`}
+            <div class="history-keyword">${escapeHtml(m.keyword)}<span class="type-badge type-badge-${m.reviewType||'free'}">${typeLabel}</span></div>
+            <div class="history-meta">
+                <span>$${escapeHtml(m.price)}</span>
+                <span>${escapeHtml(m.store)}</span>
+            </div>
+            <button class="history-delete" data-delete-id="${m.id}" title="删除">&times;</button>
+        </div>
+        `;
+    }).join('');
+
+    // 使用事件委托绑定点击
+    grid.addEventListener('click', function(e) {
+        // 删除按钮
+        const deleteBtn = e.target.closest('.history-delete');
+        if (deleteBtn) {
+            const id = parseInt(deleteBtn.dataset.deleteId);
+            deleteModule(id, e);
+            return;
+        }
+        
+        // 卡片复制（排除删除按钮）
+        const card = e.target.closest('.history-card');
+        if (card) {
+            const id = parseInt(card.dataset.moduleId);
+            copyModule(id);
+        }
+    });
+}
+
+function escapeHtml(s) {
+    const d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+}
+
+// ========== Toast ==========
+function showToast(msg) {
+    const t = document.getElementById('toast'); t.textContent = msg;
+    t.classList.add('show'); setTimeout(()=>t.classList.remove('show'), 2000);
+}
+function showToastMsg(msg) { showToast(msg); }
+
+// ========== 监听输入 ==========
+inputArea.addEventListener('input', () => {
+    const v = inputArea.value.trim();
+    if (!v) { resetAll(); return; }
+    const p = parseInput(v); p ? updateData(p) : resetAll();
+});
+
+// ========== 初始化 ==========
+renderHistory();
+if (inputArea.value.trim()) {
+    const p = parseInput(inputArea.value);
+    if (p) updateData(p);
+}
+</script>
+</body>
+</html>
