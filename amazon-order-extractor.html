@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>亚马逊订单号提取工具 - 图片OCR</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #ff9a56 0%, #ff6a00 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container { max-width: 1200px; margin: 0 auto; }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .header p { font-size: 1.1rem; opacity: 0.9; }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+        }
+
+        .card-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card-title::before {
+            content: '';
+            width: 4px;
+            height: 24px;
+            background: linear-gradient(135deg, #ff9a56 0%, #ff6a00 100%);
+            border-radius: 2px;
+        }
+
+        /* ===== Tab切换 ===== */
+        .tabs {
+            display: flex;
+            gap: 0;
+            margin-bottom: 25px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .tab-btn {
+            padding: 12px 28px;
+            border: none;
+            background: none;
+            font-size: 1rem;
+            font-weight: 600;
+            color: #999;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s;
+            margin-bottom: -2px;
+        }
+
+        .tab-btn.active {
+            color: #ff6a00;
+            border-bottom-color: #ff6a00;
+        }
+
+        .tab-btn:hover { color: #ff6a00; }
+
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        /* ===== 图片上传区 ===== */
+        .upload-zone {
+            border: 3px dashed #ddd;
+            border-radius: 16px;
+            padding: 50px 30px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            background: #fafafa;
+        }
+
+        .upload-zone:hover,
+        .upload-zone.dragover {
+            border-color: #ff6a00;
+            background: #fff7f0;
+        }
+
+        .upload-zone svg {
+            width: 60px;
+            height: 60px;
+            color: #ccc;
+            margin-bottom: 15px;
+        }
+
+        .upload-zone h3 {
+            font-size: 1.2rem;
+            color: #666;
+            margin-bottom: 8px;
+        }
+
+        .upload-zone p {
+            font-size: 0.9rem;
+            color: #999;
+        }
+
+        .upload-zone input[type="file"] {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        /* ===== 图片预览区 ===== */
+        .image-preview-area {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .preview-card {
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.1);
+            aspect-ratio: 4/3;
+            background: #f0f0f0;
+        }
+
+        .preview-card img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .preview-card .remove-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.6);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 28px;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .preview-card .remove-btn:hover {
+            background: #e74c3c;
+            transform: scale(1.1);
+        }
+
+        .preview-card .file-name {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(0,0,0,0.6);
+            color: white;
+            font-size: 0.75rem;
+            padding: 4px 8px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* ===== 进度条 ===== */
+        .progress-section {
+            margin-top: 20px;
+            display: none;
+        }
+
+        .progress-section.show { display: block; }
+
+        .progress-bar-wrap {
+            width: 100%;
+            height: 12px;
+            background: #eee;
+            border-radius: 6px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #ff9a56 0%, #ff6a00 100%);
+            border-radius: 6px;
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        .progress-text {
+            font-size: 0.9rem;
+            color: #666;
+            margin-top: 8px;
+        }
+
+        .ocr-log {
+            margin-top: 10px;
+            max-height: 150px;
+            overflow-y: auto;
+            background: #1e1e1e;
+            color: #0f0;
+            font-family: 'Consolas', monospace;
+            font-size: 0.85rem;
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        /* ===== 文本输入区 ===== */
+        .input-area {
+            width: 100%;
+            min-height: 200px;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 14px;
+            line-height: 1.6;
+            resize: vertical;
+            transition: border-color 0.3s;
+            font-family: 'Consolas', 'Monaco', monospace;
+        }
+
+        .input-area:focus { outline: none; border-color: #ff6a00; }
+        .input-area::placeholder { color: #999; }
+
+        /* ===== 按钮 ===== */
+        .btn-group {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary { background: linear-gradient(135deg, #ff9a56 0%, #ff6a00 100%); color: white; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(255,106,0,0.4); }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        .btn-secondary { background: #f5f5f5; color: #666; }
+        .btn-secondary:hover { background: #e0e0e0; }
+
+        .btn-success { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; }
+        .btn-success:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(56,239,125,0.4); }
+
+        .btn-danger { background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%); color: white; }
+        .btn-danger:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(235,51,73,0.4); }
+
+        /* ===== 统计 ===== */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-item {
+            background: linear-gradient(135deg, #fff5ee 0%, #ffe0cc 100%);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .stat-value { font-size: 2rem; font-weight: 700; color: #ff6a00; }
+        .stat-label { font-size: 0.9rem; color: #666; margin-top: 5px; }
+
+        /* ===== 结果列表 ===== */
+        .results {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 15px;
+        }
+
+        .order-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 15px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            transition: all 0.3s;
+        }
+
+        .order-item:hover { background: #fff5ee; transform: translateX(5px); }
+
+        .order-number {
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #333;
+            letter-spacing: 0.5px;
+        }
+
+        .order-index {
+            background: linear-gradient(135deg, #ff9a56 0%, #ff6a00 100%);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            margin-right: 15px;
+        }
+
+        .copy-btn {
+            padding: 6px 15px;
+            background: #ff6a00;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.3s;
+        }
+
+        .copy-btn:hover { background: #e55d00; }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+
+        .empty-state svg { width: 80px; height: 80px; margin-bottom: 20px; opacity: 0.3; }
+
+        .format-info {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 8px;
+            padding: 12px 15px;
+            margin-top: 15px;
+            font-size: 0.9rem;
+            color: #856404;
+        }
+
+        .format-info strong { display: block; margin-bottom: 5px; }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .checkbox-group input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+        .checkbox-group label { font-size: 0.95rem; color: #666; cursor: pointer; }
+
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: #333;
+            color: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+
+        .toast.show { transform: translateY(0); opacity: 1; }
+
+        @media (max-width: 768px) {
+            .header h1 { font-size: 1.8rem; }
+            .btn-group { flex-direction: column; }
+            .btn { width: 100%; justify-content: center; }
+            .image-preview-area { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📦 亚马逊订单号提取工具</h1>
+            <p>支持图片OCR识别 & 文本粘贴，批量提取亚马逊订单号</p>
+        </div>
+
+        <!-- ===== 输入区 ===== -->
+        <div class="card">
+            <div class="card-title">导入内容</div>
+
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('image')">📷 图片识别 (OCR)</button>
+                <button class="tab-btn" onclick="switchTab('text')">📝 粘贴文本</button>
+            </div>
+
+            <!-- 图片上传面板 -->
+            <div class="tab-panel active" id="tab-image">
+                <div class="upload-zone" id="uploadZone">
+                    <input type="file" id="fileInput" accept="image/*" multiple>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+                    </svg>
+                    <h3>点击或拖拽上传图片</h3>
+                    <p>支持 JPG / PNG / BMP / WEBP，可多选批量上传</p>
+                </div>
+
+                <div class="image-preview-area" id="previewArea"></div>
+
+                <!-- 进度 -->
+                <div class="progress-section" id="progressSection">
+                    <div style="font-weight:600; color:#333;">🔍 正在识别中...</div>
+                    <div class="progress-bar-wrap">
+                        <div class="progress-bar" id="progressBar"></div>
+                    </div>
+                    <div class="progress-text" id="progressText">准备中...</div>
+                    <div class="ocr-log" id="ocrLog"></div>
+                </div>
+
+                <div class="btn-group">
+                    <button class="btn btn-primary" id="ocrBtn" onclick="startOCR()" disabled>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+                        </svg>
+                        开始识别提取
+                    </button>
+                    <button class="btn btn-secondary" onclick="clearImages()">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                        </svg>
+                        清空图片
+                    </button>
+                </div>
+            </div>
+
+            <!-- 文本粘贴面板 -->
+            <div class="tab-panel" id="tab-text">
+                <textarea class="input-area" id="inputText" placeholder="在此粘贴包含亚马逊订单号的文本...
+
+支持格式示例：
+• 订单号：113-4538934-1620220
+• Order #: 113-4538934-1620220
+• 113-4538934-1620220, 114-5678901-3456789
+• 直接粘贴网页内容或邮件内容"></textarea>
+
+                <div class="btn-group">
+                    <button class="btn btn-primary" onclick="extractFromText()">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+                        </svg>
+                        提取订单号
+                    </button>
+                    <button class="btn btn-secondary" onclick="document.getElementById('inputText').value=''; showToast('已清空')">
+                        清空
+                    </button>
+                </div>
+            </div>
+
+            <div class="format-info">
+                <strong>📌 订单号格式</strong>
+                亚马逊订单号：XXX-XXXXXXX-XXXXXXX（3位数字 - 7位数字 - 7位数字），例如 113-4538934-1620220
+            </div>
+
+            <div class="checkbox-group">
+                <input type="checkbox" id="removeDuplicates" checked>
+                <label for="removeDuplicates">自动去除重复订单号</label>
+            </div>
+        </div>
+
+        <!-- ===== 结果区 ===== -->
+        <div class="card">
+            <div class="card-title">提取结果</div>
+
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-value" id="imageCount">0</div>
+                    <div class="stat-label">处理图片数</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="totalCount">0</div>
+                    <div class="stat-label">总订单数</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="uniqueCount">0</div>
+                    <div class="stat-label">唯一订单数</div>
+                </div>
+            </div>
+
+            <div class="btn-group" id="actionButtons" style="display: none;">
+                <button class="btn btn-success" onclick="copyAllOrders()">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                        <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+                    </svg>
+                    复制全部订单号
+                </button>
+                <button class="btn btn-primary" onclick="exportOrders()">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+                    </svg>
+                    导出为文件
+                </button>
+                <button class="btn btn-danger" onclick="clearResults()">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                    </svg>
+                    清空结果
+                </button>
+            </div>
+
+            <div class="results" id="results">
+                <div class="empty-state">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+                        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                        <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>
+                    </svg>
+                    <p>等待输入...</p>
+                    <p style="font-size: 0.9rem; margin-top: 10px;">上传图片或粘贴文本，开始提取订单号</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        let uploadedFiles = [];    // 上传的图片文件
+        let extractedOrders = [];  // 提取的订单号
+        let isProcessing = false;  // 是否正在识别
+        const ORDER_REGEX = /\d{3}-\d{7}-\d{7}/g;
+
+        // ===== Tab切换 =====
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach((b, i) => {
+                b.classList.toggle('active', (tab === 'image' && i === 0) || (tab === 'text' && i === 1));
+            });
+            document.getElementById('tab-image').classList.toggle('active', tab === 'image');
+            document.getElementById('tab-text').classList.toggle('active', tab === 'text');
+        }
+
+        // ===== 拖拽上传 =====
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+        uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        });
+        fileInput.addEventListener('change', () => handleFiles(fileInput.files));
+
+        // ===== 处理上传的文件 =====
+        function handleFiles(files) {
+            for (const file of files) {
+                if (!file.type.startsWith('image/')) continue;
+                uploadedFiles.push(file);
+            }
+            renderPreviews();
+            updateOCRBtn();
+            // 上传后自动开始识别
+            if (uploadedFiles.length > 0 && !isProcessing) {
+                startOCR();
+            }
+        }
+
+        // ===== 渲染图片预览 =====
+        function renderPreviews() {
+            const area = document.getElementById('previewArea');
+            area.innerHTML = '';
+
+            uploadedFiles.forEach((file, idx) => {
+                const card = document.createElement('div');
+                card.className = 'preview-card';
+
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+
+                const removeBtn = document.createElement('button');
+                removeBtn.className = 'remove-btn';
+                removeBtn.textContent = '×';
+                removeBtn.onclick = () => {
+                    uploadedFiles.splice(idx, 1);
+                    renderPreviews();
+                    updateOCRBtn();
+                };
+
+                const name = document.createElement('div');
+                name.className = 'file-name';
+                name.textContent = file.name;
+
+                card.appendChild(img);
+                card.appendChild(removeBtn);
+                card.appendChild(name);
+                area.appendChild(card);
+            });
+        }
+
+        function updateOCRBtn() {
+            document.getElementById('ocrBtn').disabled = uploadedFiles.length === 0;
+        }
+
+        // ===== 清空图片 =====
+        function clearImages() {
+            uploadedFiles = [];
+            renderPreviews();
+            updateOCRBtn();
+            document.getElementById('fileInput').value = '';
+            showToast('已清空图片');
+        }
+
+        // ===== 裁剪图片中部区域（大幅提升速度） =====
+        function cropMiddleRegion(file) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    // 只取中部 40% 区域，上下各跳过 30%
+                    const cropTop = Math.floor(img.height * 0.25);
+                    const cropBottom = Math.floor(img.height * 0.75);
+                    const cropH = cropBottom - cropTop;
+                    canvas.width = img.width;
+                    canvas.height = cropH;
+                    ctx.drawImage(img, 0, cropTop, img.width, cropH, 0, 0, img.width, cropH);
+                    canvas.toBlob((blob) => {
+                        resolve(blob);
+                    }, 'image/png');
+                };
+                img.src = URL.createObjectURL(file);
+            });
+        }
+
+        // ===== OCR 识别（优化：只识别中部区域） =====
+        async function startOCR() {
+            if (uploadedFiles.length === 0 || isProcessing) return;
+            isProcessing = true;
+
+            const btn = document.getElementById('ocrBtn');
+            btn.disabled = true;
+            btn.textContent = '识别中...';
+
+            const progressSection = document.getElementById('progressSection');
+            const progressBar = document.getElementById('progressBar');
+            const progressText = document.getElementById('progressText');
+            const ocrLog = document.getElementById('ocrLog');
+            progressSection.classList.add('show');
+            ocrLog.innerHTML = '';
+            ocrLog.innerHTML += '⚡ 优化模式：仅裁剪中部区域进行识别，速度更快\n\n';
+
+            let allText = '';
+            const total = uploadedFiles.length;
+
+            try {
+                for (let i = 0; i < total; i++) {
+                    const file = uploadedFiles[i];
+                    progressText.textContent = `正在裁剪 ${i + 1} / ${total}：${file.name}`;
+
+                    // 先裁剪中部区域
+                    ocrLog.innerHTML += `--- [${i + 1}/${total}] ${file.name}（裁剪中部区域）---\n`;
+                    const croppedBlob = await cropMiddleRegion(file);
+
+                    const result = await Tesseract.recognize(croppedBlob, 'eng', {
+                        logger: (m) => {
+                            if (m.status === 'recognizing text') {
+                                const subPct = Math.round(m.progress * 100);
+                                const totalPct = Math.round(((i + m.progress) / total) * 100);
+                                progressBar.style.width = totalPct + '%';
+                                progressText.textContent = `识别进度 ${totalPct}%（${file.name} ${subPct}%）`;
+                            }
+                        }
+                    });
+
+                    const text = result.data.text;
+                    ocrLog.innerHTML += text + '\n\n';
+                    allText += text + '\n';
+                }
+
+                progressBar.style.width = '100%';
+                progressText.textContent = '✅ 识别完成！正在提取订单号...';
+
+                processExtractedText(allText, total);
+
+            } catch (err) {
+                progressText.textContent = '❌ 识别失败：' + err.message;
+                ocrLog.innerHTML += '\n❌ ERROR: ' + err.message + '\n';
+            }
+
+            btn.disabled = false;
+            btn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg> 开始识别提取`;
+            isProcessing = false;
+        }
+
+        // ===== 从文本提取 =====
+        function extractFromText() {
+            const text = document.getElementById('inputText').value;
+            processExtractedText(text, 0);
+        }
+
+        // ===== 统一处理：提取 + 展示 =====
+        function processExtractedText(text, imgCount) {
+            const matches = text.match(ORDER_REGEX);
+
+            if (!matches || matches.length === 0) {
+                showToast('⚠️ 未找到匹配的亚马逊订单号');
+                return;
+            }
+
+            const removeDup = document.getElementById('removeDuplicates').checked;
+            let orders = removeDup ? [...new Set(matches)] : [...matches];
+
+            extractedOrders = orders;
+
+            document.getElementById('imageCount').textContent = imgCount || '-';
+            document.getElementById('totalCount').textContent = matches.length;
+            document.getElementById('uniqueCount').textContent = orders.length;
+
+            displayOrders(orders);
+            document.getElementById('actionButtons').style.display = 'flex';
+
+            showToast(`✅ 成功提取 ${orders.length} 个订单号`);
+        }
+
+        // ===== 展示订单列表 =====
+        function displayOrders(orders) {
+            const resultsDiv = document.getElementById('results');
+            if (orders.length === 0) {
+                resultsDiv.innerHTML = `<div class="empty-state"><p>未找到订单号</p></div>`;
+                return;
+            }
+
+            let html = '';
+            orders.forEach((order, i) => {
+                html += `
+                    <div class="order-item">
+                        <div>
+                            <span class="order-index">#${i + 1}</span>
+                            <span class="order-number">${order}</span>
+                        </div>
+                        <button class="copy-btn" onclick="copySingle('${order}')">复制</button>
+                    </div>`;
+            });
+            resultsDiv.innerHTML = html;
+        }
+
+        // ===== 复制 / 导出 =====
+        function copySingle(order) {
+            navigator.clipboard.writeText(order).then(() => showToast(`已复制：${order}`));
+        }
+
+        function copyAllOrders() {
+            if (!extractedOrders.length) return;
+            navigator.clipboard.writeText(extractedOrders.join('\n')).then(() => {
+                showToast(`已复制 ${extractedOrders.length} 个订单号`);
+            });
+        }
+
+        function exportOrders() {
+            if (!extractedOrders.length) return;
+            const csv = 'Order Number\n' + extractedOrders.join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `amazon_orders_${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
+            showToast('导出成功');
+        }
+
+        function clearResults() {
+            extractedOrders = [];
+            document.getElementById('imageCount').textContent = '0';
+            document.getElementById('totalCount').textContent = '0';
+            document.getElementById('uniqueCount').textContent = '0';
+            document.getElementById('actionButtons').style.display = 'none';
+            document.getElementById('results').innerHTML = `
+                <div class="empty-state">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+                        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                        <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>
+                    </svg>
+                    <p>等待输入...</p>
+                    <p style="font-size:0.9rem;margin-top:10px;">上传图片或粘贴文本，开始提取订单号</p>
+                </div>`;
+            showToast('已清空结果');
+        }
+
+        // ===== Toast =====
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2500);
+        }
+    </script>
+</body>
+</html>
